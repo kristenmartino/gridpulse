@@ -28,7 +28,9 @@ _EARLY_STOP_MIN_ROWS = 24
 # Features to exclude from model input
 EXCLUDE_COLS = {"timestamp", "region", "data_quality", "forecast_mw", "demand_mw"}
 
-# Default hyperparameters (tuned via autoresearch: 30 experiments, 16.4% MAPE improvement)
+# Default hyperparameters inherited from the original WattCast research.
+# The original tuning results used synthetic data and do not establish
+# improved performance on real demand data or in live GridPulse forecasts.
 DEFAULT_PARAMS = {
     "n_estimators": 6000,
     "max_depth": 8,
