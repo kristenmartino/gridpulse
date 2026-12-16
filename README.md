@@ -51,7 +51,7 @@
 | data/hourly\_scoring\_actuals.py      |       23 |        0 |    100% |           |
 | data/hourly\_scoring\_store.py        |       29 |        2 |     93% |    30, 54 |
 | data/noaa\_client.py                  |      129 |        6 |     95% |212-215, 230-231 |
-| data/preprocessing.py                 |      128 |        4 |     97% |232-233, 313-314 |
+| data/preprocessing.py                 |      128 |        2 |     98% |   313-314 |
 | data/quality.py                       |       60 |        4 |     93% |91-92, 127, 131 |
 | data/redis\_client.py                 |      101 |        0 |    100% |           |
 | data/session\_diff.py                 |      152 |        5 |     97% |98, 120, 125, 179-180 |
@@ -63,7 +63,7 @@
 | data/weather\_windows.py              |       33 |        0 |    100% |           |
 | models/\_\_init\_\_.py                |        0 |        0 |    100% |           |
 | models/arima\_model.py                |      187 |       28 |     85% |95-99, 123-127, 165-218, 371-373, 442, 444 |
-| models/benchmark.py                   |      245 |        9 |     96% |209, 228, 386, 709, 714-715, 753, 756-757 |
+| models/benchmark.py                   |      248 |        9 |     96% |209, 228, 386, 709, 714-715, 753, 756-757 |
 | models/drift.py                       |      396 |       19 |     95% |220, 235, 280, 283, 466, 562, 688-689, 952, 1014-1015, 1021, 1065, 1096-1097, 1129-1130, 1136-1137 |
 | models/ensemble.py                    |       90 |        1 |     99% |        91 |
 | models/evaluation.py                  |       92 |        0 |    100% |           |
@@ -84,7 +84,7 @@
 | simulation/presets.py                 |        7 |        0 |    100% |           |
 | simulation/scenario\_engine.py        |       78 |        8 |     90% |258-264, 271-273 |
 | simulation/scenario\_grid.py          |      104 |        9 |     91% |121, 234, 259, 261, 305-307, 310, 314 |
-| **TOTAL**                             | **10437** |  **792** | **92%** |           |
+| **TOTAL**                             | **10440** |  **790** | **92%** |           |
 
 
 ## Setup coverage badge
