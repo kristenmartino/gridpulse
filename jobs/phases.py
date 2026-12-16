@@ -4373,6 +4373,58 @@ def write_meta(key: str, extra: dict[str, Any] | None = None) -> None:
     redis_set(redis_key(f"meta:{key}"), payload, ttl=REDIS_TTL)
 
 
+#: The gap state is rewritten every run, so this only matters while the job is
+#: down. Longer than the 30-day benchmark window: by the time it expires, every
+#: hole it describes has aged out.
+DF_GAP_STATE_TTL = 35 * 24 * 3600
+
+
+def notify_df_gap_transitions(payloads: list[dict[str, Any]]) -> None:
+    """Log one alertable event per BA whose forecast-gap state changed (#587).
+
+    The rule is :func:`models.gap_alerts.gap_transitions`; this owns the state
+    it compares against. Never raises: a notification must not cost the tick
+    its benchmark export.
+
+    The events are logged **before** the state is stored, so a run that dies in
+    between repeats a notification rather than losing one. If the state cannot
+    be read it is not overwritten either, and open outages alert as they did
+    before there was any state.
+    """
+    from data.redis_client import RedisReadError, redis_get_strict, redis_key, redis_set
+    from models.gap_alerts import gap_transitions, summarize_state
+
+    key = redis_key("meta:df_gap_state")
+    try:
+        readable = True
+        previous: dict[str, Any] | None = None
+        try:
+            stored = redis_get_strict(key)
+            regions = stored.get("regions") if isinstance(stored, dict) else None
+            previous = regions if isinstance(regions, dict) else None
+        except RedisReadError as e:
+            readable = False
+            log.warning("benchmark_df_gap_state_unreadable", error=str(e))
+
+        events, state = gap_transitions(previous, payloads)
+        for event in events:
+            log.error(event.pop("event"), **event)
+        log.info(
+            "benchmark_df_gap_state",
+            had_previous=previous is not None,
+            notified=len(events),
+            **summarize_state(state),
+        )
+        if readable:
+            redis_set(
+                key,
+                {"updated_at": datetime.now(UTC).isoformat(), "regions": state},
+                ttl=DF_GAP_STATE_TTL,
+            )
+    except Exception as e:
+        log.error("benchmark_df_gap_notify_failed", error=str(e))
+
+
 # ── Orchestration helpers ────────────────────────────────────
 
 
