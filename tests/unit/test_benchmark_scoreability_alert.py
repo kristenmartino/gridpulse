@@ -32,7 +32,9 @@ _ROOT = Path(__file__).resolve().parents[2]
 _POLICIES = sorted((_ROOT / "docs/monitoring").glob("benchmark_*_alert.json"))
 
 
-def _payload(region, *, scoreable=True, cov=1.0, asissued=1.0, gap=0.0, stale=0.0):
+def _payload(region, *, scoreable=True, cov=1.0, asissued=1.0, gap=0.0, stale=None):
+    """``stale`` defaults to ``gap``: the hole is still open, the at-risk shape."""
+    stale = gap if stale is None else stale
     return {
         "region": region,
         "scoreable": scoreable,
@@ -199,6 +201,22 @@ class TestTheEarlyWarning:
         a warning at the gate would arrive too late to be one."""
         at_risk = scoreability_alerts(_rollup(46), [_payload("X", gap=130.0)], gap_warn_hours=120.0)
         assert len(at_risk) == 1, "130h is short of the 168h gate and must still warn"
+
+    def test_a_recovered_feed_stops_warning(self):
+        """PSCO, 2026-12-16: the feed was back (stale 0) but its closed 132h hole
+        was still the longest in the window, so the warning repeated hourly. A
+        closed hole cannot grow into the 168h gate."""
+        payloads = [_payload("PSCO", gap=132.0, stale=0.0, cov=0.8554)]
+        assert scoreability_alerts(_rollup(41), payloads, gap_warn_hours=120.0) == []
+
+    def test_a_second_outage_warns_despite_an_older_closed_hole(self):
+        """Suppressing the closed hole must not hide the next outage."""
+        payloads = [_payload("PSCO", gap=132.0, stale=121.0)]
+        assert len(scoreability_alerts(_rollup(41), payloads, gap_warn_hours=120.0)) == 1
+
+    def test_an_unknown_trailing_gap_still_warns(self):
+        payload = {**_payload("X", gap=130.0), "df_stale_hours": None}
+        assert len(scoreability_alerts(_rollup(46), [payload], gap_warn_hours=120.0)) == 1
 
     def test_already_excluded_bas_do_not_double_report(self):
         """They are in the drop alert's `excluded_regions`; re-reporting each one

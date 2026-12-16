@@ -93,6 +93,22 @@ app = dash.Dash(
     meta_tags=[{"name": "viewport", "content": "width=device-width, initial-scale=1"}],
 )
 
+
+@server.errorhandler(dash.exceptions.DependencyException)
+def _unknown_component_asset(exc):
+    """Answer a request for a nonexistent Dash bundle with 404, not 500.
+
+    Dash raises on any ``/_dash-component-suites/`` path it did not register,
+    which Flask turns into a 500. A client enumerating dcc locale files sent 138
+    of them in one burst on 2026-11-29, 12-06 and 12-16, each time tripping the
+    "web service sustained 5xx" alert (threshold 25) with nothing wrong.
+    """
+    if not request.path.startswith("/_dash-component-suites/"):
+        raise exc
+    log.warning("unknown_component_asset", path=request.path)
+    return "Not found", 404
+
+
 # Google Analytics (GA4)
 # Preconnect hints sit at the top of <head> so the TCP/TLS handshake to
 # fonts.googleapis.com, fonts.gstatic.com, and googletagmanager.com starts
