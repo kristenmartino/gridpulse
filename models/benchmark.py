@@ -44,10 +44,10 @@ an open question any more, and what each one still forbids is stated here:
 1. **The stub trap.** For not-yet-reported hours EIA publishes the official
    forecast *as* the actual (``D == DF``). Scoring those hours would credit
    the official forecast with a perfect prediction on hours it never made.
-   Two predicates drop them: the first-sight ``was_placeholder`` flag, and —
-   the sharper one — any hour whose *settled* value still equals the
-   day-ahead forecast, where the official arm scores 0% by construction and
-   our arm is being graded against their forecast rather than reality.
+   Any hour whose *settled* value still equals the day-ahead forecast is
+   dropped: the official arm would score 0% by construction and our arm would
+   be graded against their forecast rather than reality. An hour that merely
+   STARTED as a placeholder and has since been corrected is scored.
 2. **The preliminary-actuals trap.** First-published actuals run up to 70%
    wrong on high-revision feeds. Only settled ``last_d`` is truth.
 
@@ -154,7 +154,7 @@ EXCLUSION_REASONS: dict[str, str] = {
     ),
     EXCLUDE_INSUFFICIENT: (
         f"Fewer than {MIN_PAIRED_HOURS} comparable hours in the window "
-        "(after excluding placeholder hours and unavailable actuals)."
+        "(after excluding unresolved placeholder hours and unavailable actuals)."
     ),
 }
 
@@ -607,15 +607,14 @@ def pair_hours(
     attributed to the FIRST rule it trips, so these counts are disjoint):
 
     * ``no_df`` — the BA published no day-ahead forecast for the hour.
-      Checked first, because both stub predicates read as "not a stub" when
+      Checked first, because the stub predicate reads as "not a stub" when
       DF is simply absent.
     * ``unsettled`` — no finite, positive settled actual yet.
     * ``unresolved_stub`` — settled value still equals the day-ahead
       forecast. The official arm would score exactly 0% by construction,
       *and* our arm would be graded against their forecast rather than
-      reality. This is the sharper of the two stub predicates.
-    * ``first_seen_placeholder`` — flagged ``D == DF`` at first sight.
-      Dropped conservatively even when later corrected.
+      reality. The first-sight ``was_placeholder`` flag is deliberately not
+      a drop rule: once EIA replaces the placeholder, ``last_d`` is truth.
     * ``stale_capture`` — the hour's ``DF`` was first seen more than
       ``FRESH_CAPTURE_LAG_HOURS`` after the hour passed, so its ``first_seen_df``
       is a POST-revision value. Measured on ``df_at`` since #535, because a DF
@@ -637,7 +636,6 @@ def pair_hours(
 
     drops = {
         "unresolved_stub": 0,
-        "first_seen_placeholder": 0,
         "unsettled": 0,
         "no_df": 0,
         "no_gridpulse": 0,
@@ -670,9 +668,6 @@ def pair_hours(
             continue
         if abs(actual - official) < STUB_EPSILON_MW:
             drops["unresolved_stub"] += 1
-            continue
-        if r.was_placeholder:
-            drops["first_seen_placeholder"] += 1
             continue
         gp = gridpulse_by_ts.get(_normalize_ts(r.timestamp))
         if gp is None or not np.isfinite(gp):

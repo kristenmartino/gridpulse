@@ -67,7 +67,6 @@ def official_quality(records: list) -> tuple[float | None, int]:
         if np.isfinite(r.first_seen_df)
         and np.isfinite(r.last_d)
         and r.last_d > 0
-        and not r.was_placeholder
         and abs(r.last_d - r.first_seen_df) >= STUB_EPSILON_MW
         and (lag := df_capture_lag_hours(r)) is not None
         and lag <= FRESH_CAPTURE_LAG_HOURS
@@ -183,7 +182,7 @@ def main() -> int:
             f"spans **{min(quality):.2f}% to {max(quality):.2f}% median APE** "
             f"(a {max(quality) / min(quality):.0f}× spread), median-of-medians "
             f"{np.median(quality):.2f}%. That spread is measured here against "
-            "settled values with placeholder hours excluded — the same "
+            "settled values with unresolved placeholder hours excluded — the same "
             "discipline the benchmark applies to both arms.\n"
         )
 
