@@ -122,3 +122,15 @@ class TestMaxContentLength:
 
         assert server.config["MAX_CONTENT_LENGTH"] == config.MAX_REQUEST_BYTES
         assert config.MAX_REQUEST_BYTES > 0
+
+
+class TestUnknownComponentAsset:
+    """A crawler enumerating Dash bundles must not read as an outage."""
+
+    def test_unknown_bundle_is_404_not_500(self):
+        from app import server
+
+        client = server.test_client()
+        # The path shape from the 2026-12-16 burst: registered package, no such file.
+        assert client.get("/_dash-component-suites/dash/dcc/zh-tw.js").status_code == 404
+        assert client.get("/_dash-component-suites/nope/x.js").status_code == 404

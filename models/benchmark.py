@@ -1137,6 +1137,14 @@ def scoreability_alerts(
     vintage store — gets no warning, correctly: there is no lead time to give
     when the condition is already true.
 
+    ## Only while the hole is still open
+
+    The trailing gap (``df_stale_hours``) must be past the warn line too. PSCO
+    is the measured case: its feed resumed on 2026-12-14 leaving a closed 132h
+    hole, and the warning went on firing every hour with ``df_stale_hours`` at
+    0. A closed hole cannot grow, so it cannot reach the gate. A new outage
+    raises the trailing gap from zero and warns on its own at the same line.
+
     ## What this warning is scoped to
 
     Only BAs that are **currently scored**. A BA excluded for another reason
@@ -1191,6 +1199,14 @@ def scoreability_alerts(
             continue
         gap = p.get("df_longest_gap_hours")
         if not isinstance(gap, int | float) or gap < warn:
+            continue
+        # Only an OPEN hole can still reach the gate. Once the feed resumes, that
+        # hole's length is fixed, yet it stays the window's longest gap until it
+        # ages out up to 30 days later — so without this check a recovered BA
+        # re-alerts on every hourly tick with nothing to do about it.
+        # An unknown trailing gap still warns: missing evidence is not recovery.
+        stale = p.get("df_stale_hours")
+        if isinstance(stale, int | float) and stale < warn:
             continue
         out.append(
             {
