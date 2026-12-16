@@ -63,7 +63,7 @@
 | data/weather\_windows.py              |       33 |        0 |    100% |           |
 | models/\_\_init\_\_.py                |        0 |        0 |    100% |           |
 | models/arima\_model.py                |      187 |       28 |     85% |95-99, 123-127, 165-218, 371-373, 442, 444 |
-| models/benchmark.py                   |      248 |        9 |     96% |209, 228, 386, 709, 714-715, 753, 756-757 |
+| models/benchmark.py                   |      245 |        9 |     96% |209, 228, 386, 704, 709-710, 748, 751-752 |
 | models/drift.py                       |      396 |       19 |     95% |220, 235, 280, 283, 466, 562, 688-689, 952, 1014-1015, 1021, 1065, 1096-1097, 1129-1130, 1136-1137 |
 | models/ensemble.py                    |       90 |        1 |     99% |        91 |
 | models/evaluation.py                  |       92 |        0 |    100% |           |
@@ -84,7 +84,7 @@
 | simulation/presets.py                 |        7 |        0 |    100% |           |
 | simulation/scenario\_engine.py        |       78 |        8 |     90% |258-264, 271-273 |
 | simulation/scenario\_grid.py          |      104 |        9 |     91% |121, 234, 259, 261, 305-307, 310, 314 |
-| **TOTAL**                             | **10440** |  **790** | **92%** |           |
+| **TOTAL**                             | **10437** |  **790** | **92%** |           |
 
 
 ## Setup coverage badge
