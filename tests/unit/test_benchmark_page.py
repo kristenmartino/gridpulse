@@ -99,7 +99,7 @@ def _lead_block(**over):
         "winner_vs_revised": "gridpulse",
         "excluded_hours": {
             "unresolved_stub": 146,
-            "first_seen_placeholder": 0,
+            "stale_capture": 0,
             "unsettled": 4,
             "no_df": 71,
             "no_gridpulse": 12,

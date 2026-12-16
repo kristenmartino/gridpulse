@@ -91,7 +91,7 @@ assume the worst.
 | `no_df` | the BA published no day-ahead forecast for the hour | nothing to compare against |
 | `unsettled` | no finite, positive actual yet | truth not available |
 | `unresolved_stub` | latest-observed actual still equals the day-ahead forecast (within 0.01 MW) | see below |
-| `first_seen_placeholder` | the hour was flagged `D == DF` at first sight | dropped conservatively, even if later corrected |
+| `stale_capture` | we first saw the day-ahead forecast more than 3h after the hour | it may already carry revisions |
 | `no_gridpulse` | we have no matured prediction for the hour | keeps the hour sets identical |
 
 **The stub trap** is the one that would have quietly destroyed the whole
@@ -99,8 +99,9 @@ exercise. For hours a BA has not yet metered, EIA publishes *the official
 forecast itself* as the actual. Score those hours and the official forecast
 records a perfect prediction on hours it never made — while our forecast is
 graded against their forecast rather than against reality. `unresolved_stub`
-is the sharper of the two defences: it catches the hour whether or not it was
-flagged at first sight, because it tests the latest-observed value.
+catches the hour whether or not it was flagged at first sight, because it
+tests the latest-observed value. An hour that started as a placeholder and has
+since been corrected **is** scored (change log, 2026-12-16).
 
 The 0.01 MW tolerance is not a fudge factor: EIA publishes to 2 decimal
 places and the vintage store rounds identically, so it absorbs float noise
@@ -513,8 +514,9 @@ number per BA is not a supportable format.
    recursive step of the horizon. On those hours our forecast is seeded with
    the series it is then scored against.
 
-   **The protection that exists is one-sided.** §4 drops the placeholder hour
-   from *scoring* (`first_seen_placeholder`), which stops the operator being
+   **The protection that exists is one-sided.** §4 drops an hour from
+   *scoring* while its latest value is still the placeholder
+   (`unresolved_stub`), which stops the operator being
    credited with a perfect prediction on an hour it never predicted. Nothing
    drops the hour that *seeded* a forecast. The hour we score and the hour
    that anchored it are different hours, and only the first is protected.
@@ -621,6 +623,34 @@ justification than one that gets stricter. The point of writing the rules
 down first is that we do not get to discover them after seeing the result.
 
 ### Change log
+
+**2026-12-16 — an hour EIA has corrected is scored, however it started.**
+*Direction: wins go from 13 of 41 to 15 of 47 at 24h (13 of 40 to 15 of 46 at
+48h). On the 41 BAs scored both ways no winner changes; our MAPE falls on 20,
+rises on 13 and is unchanged on 8, and the operators' falls on 22 and rises on
+11. Fleet median MAPE moves 4.571 → 4.483 for us and 3.220 → 3.122 for them.*
+
+`first_seen_placeholder` dropped any hour whose first reading was `D == DF`,
+even after EIA replaced it. This loosens a drop rule, so the evidence is given
+in full. What the rule protected against is a *settled* value that is still the
+forecast, and `unresolved_stub` tests that directly and is unchanged. Of the
+270–383 flagged hours per BA for ERCOT, CAISO, MISO, NYISO, SPP and ISONE, 0–4
+were still unresolved in the 2026-12-16 vintage mirror. The operators' own
+median error on the corrected hours is close to that on their other hours
+(ERCOT 0.75% vs 0.87%, MISO 2.91% vs 3.01%, ISONE 1.49% vs 1.45%).
+
+The cost had become large: the rule removed 37–53% of those six BAs' hours and
+left each under `MIN_PAIRED_HOURS` (81–183 of 200). All six return, at 374–461
+paired hours. We win two of them (CAISO, SPP) and lose four (ERCOT, ISONE,
+MISO, NYISO).
+
+Measured by replaying `compute_benchmark_payload` for all 51 BAs over the
+vintage mirror and a `scripts/dump_drift_horizon.py` export from 2026-12-16;
+under the old rule the replay reproduced the live page's scored set and every
+verdict. Not established: why first-sight placeholders became more common
+(ERCOT 11.0% on 2026-08-18, 41.4% on 2026-12-16). Limit 11 is unaffected and
+its exposure is larger at these rates. Payloads before this date are not
+comparable on `excluded_hours`.
 
 **2026-08-18 — the anchor's placeholder dependence is instrumented ([#547]).**
 *Direction: moves our own number by exactly nothing.*

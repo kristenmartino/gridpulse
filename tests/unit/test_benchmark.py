@@ -134,15 +134,15 @@ class TestUnresolvedStubPredicate:
         pairs, drops = pair_hours(recs, _gp(recs, 900.0))
         assert pairs == []
         assert drops["unresolved_stub"] == 1
-        assert drops["first_seen_placeholder"] == 0
 
-    def test_corrected_stub_is_still_dropped_conservatively(self):
-        """Flagged at first sight but later corrected — kept out for now;
-        keeping it is a defensible refinement, so the count is published."""
+    def test_corrected_placeholder_is_scored_against_the_settled_value(self):
+        """Flagged at first sight, then corrected by EIA: ``last_d`` is real
+        metered demand, so neither arm is poisoned. Dropping these put six of
+        the seven large ISOs under ``MIN_PAIRED_HOURS`` by December 2026."""
         recs = [_Rec("2026-07-01T00:00:00Z", 1000.0, 1200.0, was_placeholder=True)]
         pairs, drops = pair_hours(recs, _gp(recs, 1150.0))
-        assert pairs == []
-        assert drops["first_seen_placeholder"] == 1
+        assert [(p.actual, p.official) for p in pairs] == [(1200.0, 1000.0)]
+        assert not any(drops.values())
 
     def test_missing_df_counted_separately_from_stubs(self):
         """A missing DF reads as 'not a stub' on both predicates, so it must

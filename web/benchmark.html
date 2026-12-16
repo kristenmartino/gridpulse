@@ -1153,7 +1153,7 @@
           no_df: 'no day-ahead forecast published',
           unsettled: 'no usable positive actual yet',
           unresolved_stub: 'latest-observed actual still equals the day-ahead forecast (unresolved stub)',
-          first_seen_placeholder: 'flagged as a placeholder at first sight',
+          stale_capture: 'day-ahead forecast first seen too late to count as issued in advance',
           no_gridpulse: 'no matured GridPulse prediction'
         };
         var parts = Object.keys(labels).filter(function (k) { return drops[k]; })

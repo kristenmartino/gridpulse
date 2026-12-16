@@ -159,7 +159,7 @@ def probe_df_revision() -> pd.DataFrame:
             # numbers are the ones a reader reproduces from the engine.
             if not (np.isfinite(r.last_d) and r.last_d > 0):
                 continue
-            if r.was_placeholder or abs(r.last_d - r.first_seen_df) < STUB_EPSILON_MW:
+            if abs(r.last_d - r.first_seen_df) < STUB_EPSILON_MW:
                 continue
             banked_errs.append(abs(r.first_seen_df - r.last_d) / r.last_d * 100.0)
             revised_errs.append(abs(current[key] - r.last_d) / r.last_d * 100.0)
@@ -282,8 +282,10 @@ def main() -> int:
     print(_md_table(lead))
     report.append("\n## Gate 2 — what lead do our forecasts actually carry?\n\n")
     report.append(
-        "The forecast anchors on the last *real* demand hour, so EIA's "
-        "publishing lag makes a nominal 24h record shorter than 24h. "
+        "The forecast anchors on the last hour EIA reports a positive `D` "
+        "for — which is not always a metered value, and that distinction is "
+        "limit 11 of [`BENCHMARK_METHODOLOGY.md`](BENCHMARK_METHODOLOGY.md) "
+        "(#539/#547), not a detail — so EIA's publishing lag makes a nominal 24h record shorter than 24h. "
         "Measured from live payloads (`scored_at` vs row timestamp).\n\n"
     )
     report.append(_md_table(lead) + "\n")
