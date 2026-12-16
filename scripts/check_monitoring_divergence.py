@@ -28,6 +28,15 @@ twice in one session on 2026-08-18, and both times it was caught only because
 somebody happened to be looking. In a policy listing a disabled alert is
 indistinguishable from a healthy one except for a single boolean.
 
+**Why the rest of the policy is compared too.** Until 2026-12-16 only the
+runbook, ``enabled``, ``validity`` and channel binding were checked, so a
+threshold, filter, aggregation or notification rate limit changed on either side
+was reported as "OK: applied policies match the repo". A filter edit is the
+sharpest case: merge one that renames an event, forget to apply it, and the live
+policy waits forever for an event nothing emits. :func:`config_diff` compares
+every field the server did not assign, so a field nobody thought of (a console
+``severity``, a new ``labelExtractors``) is a divergence by default.
+
 **This script never mutates.** It reads and compares, which is also the only
 honest way to check this API: a Monitoring mutation returns 200 on failure, so
 a write's own response is not evidence that the write landed. Everything here is
@@ -156,6 +165,75 @@ def committed_documentation(paths: list[Path]) -> dict[str, str]:
     return out
 
 
+def committed_policies(paths: list[Path]) -> dict[str, dict]:
+    """``{filename: policy_json}`` for every committed policy file that parses."""
+    out: dict[str, dict] = {}
+    for path in paths:
+        try:
+            out[path.name] = json.loads(path.read_text())
+        except (json.JSONDecodeError, OSError):
+            continue
+    return out
+
+
+#: Top-level fields the configuration comparison skips: assigned by the server,
+#: or already judged by a more specific check in :func:`evaluate`.
+_NOT_CONFIG = frozenset(
+    {"name", "creationRecord", "mutationRecord", "validity", "enabled", "notificationChannels"}
+)
+
+
+def _drop_defaults(value: object) -> object:
+    """Remove proto3 default values, which the API omits when it serialises.
+
+    ``cloud_run_job_failure_alert.json`` declares ``thresholdValue: 0`` and the
+    live policy carries no ``thresholdValue`` at all. Those are the same policy,
+    and reading them as different would fail the hourly check forever.
+    """
+    if isinstance(value, dict):
+        cleaned = {k: _drop_defaults(v) for k, v in value.items()}
+        return {k: v for k, v in cleaned.items() if v not in (None, "", 0, False, [], {})}
+    if isinstance(value, list):
+        return [_drop_defaults(v) for v in value]
+    return value
+
+
+def policy_config(policy: dict) -> dict:
+    """The part of a policy a human decides, comparable across repo and API."""
+    config = {k: v for k, v in policy.items() if k not in _NOT_CONFIG}
+    config["conditions"] = [
+        {k: v for k, v in cond.items() if k != "name"} for cond in policy.get("conditions") or []
+    ]
+    # The runbook body has its own check, which prints a readable diff.
+    config["documentation"] = {
+        k: v for k, v in (policy.get("documentation") or {}).items() if k != "content"
+    }
+    return _drop_defaults(config)  # type: ignore[return-value]
+
+
+def config_diff(committed: object, applied: object, path: str = "") -> list[str]:
+    """One line per differing field, as ``path: committed X, applied Y``."""
+    if isinstance(committed, dict) and isinstance(applied, dict):
+        out: list[str] = []
+        for key in sorted(committed.keys() | applied.keys()):
+            child = f"{path}.{key}" if path else key
+            out += config_diff(committed.get(key), applied.get(key), child)
+        return out
+    if isinstance(committed, list) and isinstance(applied, list) and len(committed) == len(applied):
+        return [
+            line
+            for i, (want, got) in enumerate(zip(committed, applied, strict=True))
+            for line in config_diff(want, got, f"{path}[{i}]")
+        ]
+    if committed == applied:
+        return []
+
+    def show(value: object) -> str:
+        return "<unset>" if value is None else json.dumps(value, sort_keys=True)
+
+    return [f"{path}: committed {show(committed)}, applied {show(applied)}"]
+
+
 def _doc_of(policy: dict) -> str:
     return (policy.get("documentation") or {}).get("content", "")
 
@@ -182,6 +260,7 @@ def evaluate(
     applied: dict[str, str],
     live: dict[str, dict],
     committed: dict[str, str],
+    committed_config: dict[str, dict] | None = None,
 ) -> Report:
     """Compare the README's applied table against what Monitoring is serving.
 
@@ -189,6 +268,9 @@ def evaluate(
         applied: ``{filename: policy_id}`` parsed from the README table.
         live: ``{policy_id: policy_json}`` — every alert policy in the project.
         committed: ``{filename: documentation.content}`` from the repo.
+        committed_config: ``{filename: policy_json}`` from the repo. When given,
+            thresholds, filters, aggregations, rate limits and every other
+            human-decided field are compared as well.
 
     Returns:
         A Report whose ``exit_code`` is the alert.
@@ -282,6 +364,24 @@ def evaluate(
                 )
             )
 
+        if committed_config is not None:
+            declared = committed_config.get(filename)
+            # A file the config map lacks must not read as "nothing differs".
+            drift = (
+                ["<file>: no committed policy body to compare against"]
+                if declared is None
+                else config_diff(policy_config(declared), policy_config(policy))
+            )
+            if drift:
+                report.findings.append(
+                    Finding(
+                        "fail",
+                        filename,
+                        f"alertPolicies/{policy_id} is not CONFIGURED as committed:\n"
+                        + "\n".join(f"      {line}" for line in drift),
+                    )
+                )
+
         headroom = DOC_CHAR_CAP - len(want)
         if 0 <= headroom < DOC_HEADROOM_WARN:
             report.findings.append(
@@ -366,6 +466,10 @@ def _remediation() -> str:
         'print(json.dumps({"documentation": json.load(open(sys.argv[1]))["documentation"]}))\' "$FILE")" \\\n'
         f'    "https://monitoring.googleapis.com/v3/projects/{PROJECT}/alertPolicies/'
         '$POLICY?updateMask=documentation"\n\n'
+        "To close a CONFIGURATION divergence, first decide which side is right: a\n"
+        "console edit may be the deliberate one, and then the repo file is what\n"
+        "changes. To apply the repo's side, send the differing top-level fields in the\n"
+        "same PATCH shape, e.g. updateMask=conditions,alertStrategy.\n\n"
         "Then verify by re-running THIS check. Do not read the PATCH response as\n"
         "confirmation — it returns HTTP 200 on failure, which is the whole reason this\n"
         "script exists:\n\n"
@@ -384,7 +488,8 @@ def main() -> int:
     args = ap.parse_args()
 
     applied = applied_policy_ids(README.read_text())
-    committed = committed_documentation(sorted(MONITORING_DIR.glob("*_alert.json")))
+    paths = sorted(MONITORING_DIR.glob("*_alert.json"))
+    committed = committed_documentation(paths)
 
     live = fetch_policies(args.project)
     if live is None:
@@ -397,7 +502,7 @@ def main() -> int:
             )
         )
     else:
-        report = evaluate(applied, live, committed)
+        report = evaluate(applied, live, committed, committed_policies(paths))
 
     print(f"applied-table rows: {len(applied)}   policies compared: {report.checked}")
 

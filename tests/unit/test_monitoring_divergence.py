@@ -25,13 +25,21 @@ Two shapes matter as much as the happy path:
 
 from __future__ import annotations
 
+import copy
+import json
+from collections.abc import Callable
+
 import pytest
 
 from scripts.check_monitoring_divergence import (
     DOC_CHAR_CAP,
     DOC_HEADROOM_WARN,
+    MONITORING_DIR,
     applied_policy_ids,
+    committed_policies,
+    config_diff,
     evaluate,
+    policy_config,
 )
 
 FILE = "example_alert.json"
@@ -218,3 +226,138 @@ class TestTableParser:
         from tests.unit.test_monitoring_policies_applied import _readme
 
         assert len(applied_policy_ids(_readme())) >= 5
+
+
+#: A metric-threshold and a log-match policy as committed, real files so the
+#: comparison is exercised on the shapes this repo actually applies.
+_THRESHOLD_FILE = "web_service_5xx_alert.json"
+_LOG_FILE = "benchmark_df_gap_at_risk_alert.json"
+
+
+def _committed(name: str) -> dict:
+    return json.loads((MONITORING_DIR / name).read_text())
+
+
+def _as_served(committed: dict) -> dict:
+    """What the API returns for a policy created from ``committed``."""
+    live = copy.deepcopy(committed)
+    live["name"] = f"projects/nextera-portfolio/alertPolicies/{PID}"
+    live["enabled"] = True
+    live["notificationChannels"] = ["projects/nextera-portfolio/notificationChannels/7"]
+    live["creationRecord"] = live["mutationRecord"] = {"mutateTime": "2026-08-20T17:36:53Z"}
+    for i, cond in enumerate(live["conditions"]):
+        cond["name"] = f"{live['name']}/conditions/{i}"
+        threshold = cond.get("conditionThreshold")
+        if threshold and "thresholdValue" in threshold:
+            threshold["thresholdValue"] = float(threshold["thresholdValue"])
+            if threshold["thresholdValue"] == 0:
+                del threshold["thresholdValue"]  # proto3 JSON omits defaults
+    return live
+
+
+def _run_config(name: str, mutate: Callable[[dict], object]):
+    committed = _committed(name)
+    live = _as_served(committed)
+    mutate(live)
+    return evaluate(
+        {name: PID},
+        {PID: live},
+        {name: committed["documentation"]["content"]},
+        {name: committed},
+    )
+
+
+class TestConfigurationDrift:
+    """Thresholds, filters, aggregation and rate limits, not only the runbook."""
+
+    @pytest.mark.parametrize(
+        "path", sorted(MONITORING_DIR.glob("*_alert.json")), ids=lambda p: p.name
+    )
+    def test_every_committed_policy_matches_itself_as_served(self, path):
+        """Server-assigned fields and omitted zeros are not drift. If they were,
+        the hourly check would fail forever and be ignored."""
+        report = _run_config(path.name, lambda live: None)
+        assert report.failures == []
+
+    @pytest.mark.parametrize(
+        ("name", "mutate", "field"),
+        [
+            (
+                _THRESHOLD_FILE,
+                lambda p: p["conditions"][0]["conditionThreshold"].update(thresholdValue=500.0),
+                "thresholdValue",
+            ),
+            (
+                _THRESHOLD_FILE,
+                lambda p: p["conditions"][0]["conditionThreshold"].update(duration="900s"),
+                "duration",
+            ),
+            (
+                _THRESHOLD_FILE,
+                lambda p: p["conditions"][0]["conditionThreshold"]["aggregations"][0].update(
+                    perSeriesAligner="ALIGN_MEAN"
+                ),
+                "perSeriesAligner",
+            ),
+            (
+                _LOG_FILE,
+                lambda p: p["conditions"][0]["conditionMatchedLog"].update(
+                    filter='jsonPayload.event="renamed"'
+                ),
+                "filter",
+            ),
+            (
+                _LOG_FILE,
+                lambda p: p["alertStrategy"]["notificationRateLimit"].update(period="86400s"),
+                "notificationRateLimit.period",
+            ),
+            (_LOG_FILE, lambda p: p["alertStrategy"].update(autoClose="1800s"), "autoClose"),
+            # Removed outright, and added by hand: both directions are drift.
+            (_LOG_FILE, lambda p: p.pop("alertStrategy"), "alertStrategy"),
+            (_LOG_FILE, lambda p: p.update(severity="CRITICAL"), "severity"),
+            (_THRESHOLD_FILE, lambda p: p["conditions"].append({"displayName": "x"}), "conditions"),
+        ],
+        ids=[
+            "threshold",
+            "duration",
+            "aligner",
+            "filter",
+            "rate-limit",
+            "auto-close",
+            "strategy-removed",
+            "severity-added",
+            "condition-added",
+        ],
+    )
+    def test_a_changed_field_fails_and_is_named(self, name, mutate, field):
+        report = _run_config(name, mutate)
+        assert report.exit_code == 1
+        assert len(report.failures) == 1
+        assert field in report.failures[0].message
+
+    def test_a_threshold_dropped_to_zero_is_still_drift(self):
+        """Zeros are omitted from the API's JSON. Treating "omitted" as "equal"
+        rather than as zero would hide a 25 to 0 change."""
+        report = _run_config(
+            _THRESHOLD_FILE,
+            lambda p: p["conditions"][0]["conditionThreshold"].pop("thresholdValue"),
+        )
+        assert report.exit_code == 1
+        assert "thresholdValue" in report.failures[0].message
+
+    def test_both_sides_are_shown(self):
+        committed, live = policy_config({"combiner": "OR"}), policy_config({"combiner": "AND"})
+        assert config_diff(committed, live) == ['combiner: committed "OR", applied "AND"']
+
+    def test_a_missing_committed_body_is_not_a_pass(self):
+        report = evaluate({FILE: PID}, {PID: policy()}, {FILE: DOC}, {})
+        assert report.exit_code == 1
+
+    def test_the_script_compares_configuration(self):
+        """``evaluate`` takes the bodies optionally, so the wiring is pinned."""
+        import inspect
+
+        from scripts import check_monitoring_divergence
+
+        assert "committed_policies(paths)" in inspect.getsource(check_monitoring_divergence.main)
+        assert len(committed_policies(sorted(MONITORING_DIR.glob("*_alert.json")))) >= 5
