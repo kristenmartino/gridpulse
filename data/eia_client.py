@@ -30,6 +30,8 @@ from config import (
     EIA_CALL_BUDGET_S,
     EIA_CONNECT_TIMEOUT_S,
     EIA_ENDPOINTS,
+    EIA_GENERATION_LOOKBACK_DAYS,
+    EIA_INTERCHANGE_LOOKBACK_DAYS,
     EIA_MAX_BACKOFF_S,
     EIA_READ_TIMEOUT_S,
     REGION_COORDINATES,
@@ -366,8 +368,8 @@ def fetch_generation_by_fuel(
 
     Args:
         region: Balancing authority code.
-        start: Start date ISO format.
-        end: End date ISO format.
+        start: Start date ISO format (default: ``EIA_GENERATION_LOOKBACK_DAYS`` ago).
+        end: End date ISO format (default: now).
         use_cache: Whether to check cache first.
 
     Returns:
@@ -377,7 +379,11 @@ def fetch_generation_by_fuel(
         raise ValueError(f"Unknown region: {region}")
 
     if start is None:
-        start = (datetime.now(UTC) - timedelta(days=90)).strftime("%Y-%m-%dT%H")
+        # Sized to EIA reporting lag, not history: the only consumer shows the
+        # latest 24h (see config.EIA_GENERATION_LOOKBACK_DAYS).
+        start = (datetime.now(UTC) - timedelta(days=EIA_GENERATION_LOOKBACK_DAYS)).strftime(
+            "%Y-%m-%dT%H"
+        )
     if end is None:
         end = datetime.now(UTC).strftime("%Y-%m-%dT%H")
 
@@ -427,7 +433,11 @@ def fetch_interchange(
         raise ValueError(f"Unknown region: {region}")
 
     if start is None:
-        start = (datetime.now(UTC) - timedelta(days=30)).strftime("%Y-%m-%dT%H")
+        # Only the latest hour is used; the window covers reporting lag
+        # (see config.EIA_INTERCHANGE_LOOKBACK_DAYS).
+        start = (datetime.now(UTC) - timedelta(days=EIA_INTERCHANGE_LOOKBACK_DAYS)).strftime(
+            "%Y-%m-%dT%H"
+        )
     if end is None:
         end = datetime.now(UTC).strftime("%Y-%m-%dT%H")
 
