@@ -494,7 +494,9 @@ needed `roles/monitoring.viewer` on `github-actions-deploy@` — granted
 
 **It fails when**, per policy in the applied table: the applied
 `documentation.content` differs from the committed file (printing a diff, so
-the direction is visible), `enabled` is not true, a `validity` field is
+the direction is visible), any other human-decided field differs (filter,
+threshold, aggregation, duration, rate limit, auto-close, display name — added
+2026-12-16; before that a changed threshold read as "OK"), `enabled` is not true, a `validity` field is
 present, `notificationChannels` is empty, the id is absent from GCP, or a
 policy exists in GCP with no row in the table. **It warns** when a committed
 runbook is within 200 characters of the 4000 cap — a warning, not a failure,
