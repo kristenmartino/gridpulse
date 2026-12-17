@@ -1091,6 +1091,23 @@ EIA_READ_TIMEOUT_S = float(os.getenv("EIA_READ_TIMEOUT_S", "12.0"))
 EIA_CALL_BUDGET_S = float(os.getenv("EIA_CALL_BUDGET_S", "120.0"))
 EIA_MAX_BACKOFF_S = float(os.getenv("EIA_MAX_BACKOFF_S", "8.0"))
 
+# Default lookback for the scoring job's generation and interchange fetches
+# (2026-12-17, #389). These were 90 and 30 days, but the only consumers use the
+# latest 24h of generation (Forecast tab fuel-mix panel) and the latest hour of
+# interchange (US Grid snapshot). Generation alone cost ~3 pages per BA, so the
+# oversized windows were ~115 of the ~270 EIA pages fetched each run — every one
+# exposed to the read timeouts that took runs from ~650s to ~1,400s in Dec 2026.
+#
+# The floor is EIA-930 reporting lag, not the display window: a window shorter
+# than a BA's lag returns empty and the BA is served its last GCS snapshot.
+# Measured 2026-12-17 from each BA's latest stored fetch: generation median 26h,
+# worst SC 315h (~13d); interchange median 49h, worst SC 363h (~15d). 7 days was
+# already empty for SC and 14 for SC interchange; 21 covers every BA today. An
+# empty fetch never overwrites last-known-good, so a longer outage degrades to
+# stale, not blank.
+EIA_GENERATION_LOOKBACK_DAYS = int(os.getenv("EIA_GENERATION_LOOKBACK_DAYS", "21"))
+EIA_INTERCHANGE_LOOKBACK_DAYS = int(os.getenv("EIA_INTERCHANGE_LOOKBACK_DAYS", "21"))
+
 # EIA API key management:
 # - dev/staging:  EIA_API_KEY in .env file
 # - production:   GCP Secret Manager → `eia-api-key`
