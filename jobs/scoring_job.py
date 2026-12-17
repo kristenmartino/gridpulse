@@ -845,8 +845,10 @@ def run() -> int:
             # quietly changing the fleet it describes is a correctness bug on
             # a public page, not an INFO-level curiosity. Both events fire on
             # the FAILING direction, so no-data can never mask them.
-            for alert in scoreability_alerts(rollup, payloads):
+            for alert in scoreability_alerts(rollup):
                 log.error(alert.pop("event"), **alert)
+            # #587: per-BA gap notifications, only when a BA's state changes.
+            phases.notify_df_gap_transitions(payloads)
 
             # #600: the same rollup and the same rows, as ONE key. The two
             # writes above land at different points in the tick, so a request
