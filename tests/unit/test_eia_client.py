@@ -1998,3 +1998,62 @@ class TestPartialDegradationIsNotABreakerProblem:
             _request_with_backoff("https://api.eia.gov/v2/x", {})
 
         assert _circuit_breaker.tripped is True
+
+
+# ---------------------------------------------------------------------------
+# Default lookback windows (#389, 2026-12-17)
+# ---------------------------------------------------------------------------
+
+
+class TestDefaultLookbackWindows:
+    """Generation and interchange default windows are sized to reporting lag.
+
+    They were 90 and 30 days while the only consumers read the latest 24h and
+    the latest hour, which made them ~115 of ~270 EIA pages per scoring run.
+    """
+
+    @staticmethod
+    def _requested_days(fetcher, monkeypatch) -> float:
+        captured: dict = {}
+
+        def _fake_fetch(endpoint, params):
+            captured.update(params)
+            return []
+
+        cache = MagicMock()
+        cache.get.return_value = None
+        monkeypatch.setattr(eia_client, "get_cache", lambda: cache)
+        monkeypatch.setattr(eia_client, "_paginated_fetch", _fake_fetch)
+        monkeypatch.setattr(eia_client, "_last_known_good", lambda *a, **k: pd.DataFrame())
+        fetcher("ERCOT")
+        # The substitute must actually have been called, or this test checks nothing.
+        assert "start" in captured, "patched _paginated_fetch was not exercised"
+        start = pd.Timestamp(captured["start"] + ":00", tz="UTC")
+        end = pd.Timestamp(captured["end"] + ":00", tz="UTC")
+        return (end - start) / pd.Timedelta(days=1)
+
+    def test_generation_default_window_uses_config(self, monkeypatch):
+        monkeypatch.setattr(eia_client, "EIA_GENERATION_LOOKBACK_DAYS", 21)
+        days = self._requested_days(fetch_generation_by_fuel, monkeypatch)
+        assert days == pytest.approx(21, abs=1 / 24)
+
+    def test_interchange_default_window_uses_config(self, monkeypatch):
+        monkeypatch.setattr(eia_client, "EIA_INTERCHANGE_LOOKBACK_DAYS", 21)
+        days = self._requested_days(fetch_interchange, monkeypatch)
+        assert days == pytest.approx(21, abs=1 / 24)
+
+    def test_patched_value_changes_request(self, monkeypatch):
+        """Control: a different config value must change the request, proving
+        the fetcher reads the constant live rather than a hardcoded literal."""
+        monkeypatch.setattr(eia_client, "EIA_GENERATION_LOOKBACK_DAYS", 5)
+        days = self._requested_days(fetch_generation_by_fuel, monkeypatch)
+        assert days == pytest.approx(5, abs=1 / 24)
+
+    def test_shipped_windows_cover_measured_reporting_lag(self):
+        """2026-12-17: worst measured lag was SC at ~13d (generation) and ~15d
+        (interchange). A window under that returns empty for SC every tick and
+        serves only its last snapshot. Re-measure before lowering."""
+        import config
+
+        assert config.EIA_GENERATION_LOOKBACK_DAYS >= 16
+        assert config.EIA_INTERCHANGE_LOOKBACK_DAYS >= 16
