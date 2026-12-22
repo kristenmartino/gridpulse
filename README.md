@@ -40,7 +40,7 @@
 | data/audit.py                         |       54 |        0 |    100% |           |
 | data/cache.py                         |      102 |        2 |     98% |  198, 210 |
 | data/demo\_data.py                    |       89 |        0 |    100% |           |
-| data/eia\_client.py                   |      248 |        2 |     99% |  380, 382 |
+| data/eia\_client.py                   |      248 |        0 |    100% |           |
 | data/explainability.py                |       44 |        3 |     93% |   205-207 |
 | data/feature\_engineering.py          |      407 |       30 |     93% |61-62, 189, 338-339, 357-359, 443, 493, 611, 617, 638, 641-642, 661, 853-862, 866, 898, 916, 972, 1171-1172, 1330, 1335 |
 | data/forecast\_evidence.py            |       31 |        0 |    100% |           |
@@ -80,12 +80,12 @@
 | models/xgboost\_model.py              |       84 |        7 |     92% |85, 109, 129-133 |
 | personas/\_\_init\_\_.py              |        0 |        0 |    100% |           |
 | personas/config.py                    |       13 |        0 |    100% |           |
-| personas/welcome.py                   |       90 |        4 |     96% | 48-51, 97 |
+| personas/welcome.py                   |       90 |        3 |     97% |47, 51, 97 |
 | simulation/\_\_init\_\_.py            |        0 |        0 |    100% |           |
 | simulation/presets.py                 |        7 |        0 |    100% |           |
 | simulation/scenario\_engine.py        |       78 |        8 |     90% |258-264, 271-273 |
 | simulation/scenario\_grid.py          |      104 |        9 |     91% |121, 234, 259, 261, 305-307, 310, 314 |
-| **TOTAL**                             | **10510** |  **793** | **92%** |           |
+| **TOTAL**                             | **10510** |  **790** | **92%** |           |
 
 
 ## Setup coverage badge
